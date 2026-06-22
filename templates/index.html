@@ -23,11 +23,17 @@
   .card .info { padding:8px 10px; }
   .card .ttl { font-size:13px; font-weight:bold; line-height:1.3; max-height:2.6em; overflow:hidden; }
   .card .meta { font-size:12px; color:#666; margin-top:4px; }
-  #modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:999; align-items:center; justify-content:center; }
+  #modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:999; align-items:center; justify-content:center; overflow-y:auto; padding:20px 0; }
   #modal .box { width:90%; max-width:900px; }
   #modal iframe { width:100%; height:480px; border:none; }
   #modal .close { color:#fff; text-align:right; cursor:pointer; padding:6px; font-size:20px; }
   #loading { display:none; padding:20px; text-align:center; color:#888; }
+  #comments { background:#fff; border-radius:8px; padding:14px 16px; margin-top:10px; max-height:300px; overflow-y:auto; }
+  #comments h3 { margin:0 0 8px; font-size:14px; }
+  .comment { padding:8px 0; border-bottom:1px solid #eee; font-size:13px; }
+  .comment:last-child { border-bottom:none; }
+  .comment .author { font-weight:bold; }
+  .comment .like { color:#888; font-size:12px; }
 </style>
 </head>
 <body>
@@ -108,6 +114,7 @@
   <div class="box">
     <div class="close" id="closeModal">✕ 닫기</div>
     <iframe id="player" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+    <div id="comments"></div>
   </div>
 </div>
 
@@ -128,6 +135,12 @@ document.querySelectorAll('.options').forEach(group => {
     }
   });
 });
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
 
 function getSelected(group) {
   const el = document.querySelector(`.options[data-group="${group}"] .opt.active`);
@@ -173,8 +186,8 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
       card.innerHTML = `
         <img src="${v.thumbnail}">
         <div class="info">
-          <div class="ttl">${v.title}</div>
-          <div class="meta">${v.channel}<br>조회수 ${v.view_count.toLocaleString()}회</div>
+          <div class="ttl">${escapeHtml(v.title)}</div>
+          <div class="meta">${escapeHtml(v.channel)}<br>조회수 ${v.view_count.toLocaleString()}회 · 업로드 ${v.published_at.slice(0,10)}</div>
         </div>`;
       card.addEventListener('click', () => openModal(v.video_id));
       resultsEl.appendChild(card);
@@ -185,13 +198,37 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
   }
 });
 
-function openModal(videoId) {
+async function openModal(videoId) {
   document.getElementById('player').src = `https://www.youtube.com/embed/${videoId}?autoplay=1`;
   document.getElementById('modal').style.display = 'flex';
+
+  const commentsEl = document.getElementById('comments');
+  commentsEl.innerHTML = '<h3>댓글</h3><div style="color:#888;font-size:13px;">불러오는 중...</div>';
+
+  try {
+    const res = await fetch(`/comments?video_id=${videoId}`);
+    const data = await res.json();
+    if (!data.comments) {
+      commentsEl.innerHTML = '<h3>댓글</h3><div style="color:#888;font-size:13px;">댓글을 가져올 수 없습니다 (비활성화된 영상일 수 있어요).</div>';
+      return;
+    }
+    if (!data.comments.length) {
+      commentsEl.innerHTML = '<h3>댓글</h3><div style="color:#888;font-size:13px;">댓글이 없습니다.</div>';
+      return;
+    }
+    commentsEl.innerHTML = '<h3>댓글</h3>' + data.comments.map(c => `
+      <div class="comment">
+        <span class="author">${escapeHtml(c.author)}</span> <span class="like">👍${c.like_count}</span>
+        <div>${escapeHtml(c.text)}</div>
+      </div>`).join('');
+  } catch (err) {
+    commentsEl.innerHTML = '<h3>댓글</h3><div style="color:#888;font-size:13px;">댓글을 불러오지 못했습니다.</div>';
+  }
 }
 document.getElementById('closeModal').addEventListener('click', () => {
   document.getElementById('modal').style.display = 'none';
   document.getElementById('player').src = '';
+  document.getElementById('comments').innerHTML = '';
 });
 
 document.getElementById('searchBtn').click();

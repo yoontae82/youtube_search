@@ -12,6 +12,7 @@ KEY_FILE = os.path.join(BASE_DIR, "youtube_api_key.txt")
 
 YT_SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 YT_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+YT_COMMENTS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 
 
 def load_api_key():
@@ -246,6 +247,36 @@ def search():
 
     results.sort(key=lambda r: r["view_count"], reverse=True)
     return jsonify({"results": results})
+
+
+@app.route("/comments")
+def comments():
+    api_key = load_api_key()
+    video_id = request.args.get("video_id", "")
+    if not api_key or not video_id:
+        return jsonify({"comments": None})
+
+    params = {
+        "key": api_key,
+        "part": "snippet",
+        "videoId": video_id,
+        "maxResults": 5,
+        "order": "relevance",
+        "textFormat": "plainText",
+    }
+    resp = requests.get(YT_COMMENTS_URL, params=params, timeout=15)
+    if resp.status_code != 200:
+        return jsonify({"comments": None})  # 댓글 비활성화 등의 사유로 조회 불가
+
+    items = []
+    for item in resp.json().get("items", []):
+        top = item["snippet"]["topLevelComment"]["snippet"]
+        items.append({
+            "author": top["authorDisplayName"],
+            "text": top["textDisplay"],
+            "like_count": top.get("likeCount", 0),
+        })
+    return jsonify({"comments": items})
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import streamlit as st
 
 YT_SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 YT_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+YT_COMMENTS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 
 
 def load_api_key():
@@ -184,6 +185,7 @@ def search_videos(api_key, country, extra_country, category, period, length, vie
                     "channel": sn["channelTitle"],
                     "thumbnail": sn["thumbnails"]["medium"]["url"],
                     "view_count": view_count,
+                    "published_at": sn["publishedAt"][:10],
                 })
 
         if len(results) >= 50:
@@ -196,6 +198,30 @@ def search_videos(api_key, country, extra_country, category, period, length, vie
 
     results.sort(key=lambda r: r["view_count"], reverse=True)
     return results
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def get_comments(api_key, video_id, max_results=5):
+    params = {
+        "key": api_key,
+        "part": "snippet",
+        "videoId": video_id,
+        "maxResults": max_results,
+        "order": "relevance",
+        "textFormat": "plainText",
+    }
+    resp = requests.get(YT_COMMENTS_URL, params=params, timeout=15)
+    if resp.status_code != 200:
+        return None  # 댓글 비활성화 등의 사유로 조회 불가
+    comments = []
+    for item in resp.json().get("items", []):
+        top = item["snippet"]["topLevelComment"]["snippet"]
+        comments.append({
+            "author": top["authorDisplayName"],
+            "text": top["textDisplay"],
+            "like_count": top.get("likeCount", 0),
+        })
+    return comments
 
 
 st.set_page_config(page_title="콘텐츠 탐색기", layout="wide")
@@ -241,5 +267,14 @@ else:
         with cols[i % 4]:
             with st.popover(v["title"][:40] + ("..." if len(v["title"]) > 40 else "")):
                 st.video(f"https://www.youtube.com/watch?v={v['video_id']}")
+                st.markdown("**댓글**")
+                comments = get_comments(api_key, v["video_id"])
+                if comments is None:
+                    st.caption("댓글을 가져올 수 없습니다 (댓글 비활성화된 영상일 수 있어요).")
+                elif not comments:
+                    st.caption("댓글이 없습니다.")
+                else:
+                    for c in comments:
+                        st.markdown(f"**{c['author']}** (👍{c['like_count']})  \n{c['text']}")
             st.image(v["thumbnail"])
-            st.caption(f"{v['channel']} · 조회수 {v['view_count']:,}회")
+            st.caption(f"{v['channel']} · 조회수 {v['view_count']:,}회 · 업로드 {v['published_at']}")
