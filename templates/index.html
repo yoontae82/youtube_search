@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>유튜브 콘텐츠 탐색기</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; background:#f5f6f8; margin:0; padding:20px; }
+  h1 { font-size:20px; margin-bottom:16px; }
+  .panel { background:#fff; border-radius:10px; padding:16px 20px; box-shadow:0 1px 4px rgba(0,0,0,.08); margin-bottom:20px; }
+  .row { display:flex; align-items:flex-start; padding:8px 0; border-bottom:1px solid #eee; }
+  .row:last-child { border-bottom:none; }
+  .row label.title { width:110px; font-weight:bold; flex-shrink:0; padding-top:4px; }
+  .options { display:flex; flex-wrap:wrap; gap:6px; }
+  .opt { padding:5px 12px; border:1px solid #ccc; border-radius:16px; cursor:pointer; font-size:13px; background:#fafafa; user-select:none; }
+  .opt.active { background:#3b82f6; color:#fff; border-color:#3b82f6; }
+  .opt.disabled { opacity:.4; cursor:not-allowed; }
+  select.extra { margin-left:8px; }
+  button#searchBtn { margin-top:10px; padding:10px 24px; background:#3b82f6; color:#fff; border:none; border-radius:6px; font-size:15px; cursor:pointer; }
+  button#searchBtn:hover { background:#2563eb; }
+  #results { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px,1fr)); gap:14px; }
+  .card { background:#fff; border-radius:8px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.1); cursor:pointer; }
+  .card img { width:100%; display:block; }
+  .card .info { padding:8px 10px; }
+  .card .ttl { font-size:13px; font-weight:bold; line-height:1.3; max-height:2.6em; overflow:hidden; }
+  .card .meta { font-size:12px; color:#666; margin-top:4px; }
+  #modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:999; align-items:center; justify-content:center; }
+  #modal .box { width:90%; max-width:900px; }
+  #modal iframe { width:100%; height:480px; border:none; }
+  #modal .close { color:#fff; text-align:right; cursor:pointer; padding:6px; font-size:20px; }
+  #loading { display:none; padding:20px; text-align:center; color:#888; }
+</style>
+</head>
+<body>
+
+<h1>콘텐츠 탐색기</h1>
+
+<div class="panel">
+  <div class="row">
+    <label class="title">플랫폼선택</label>
+    <div class="options" data-group="platform">
+      <span class="opt active" data-value="유튜브">유튜브</span>
+      <span class="opt disabled" data-value="인스타그램" title="추후 지원">인스타그램</span>
+      <span class="opt disabled" data-value="스레드" title="추후 지원">스레드</span>
+      <span class="opt disabled" data-value="틱톡" title="추후 지원">틱톡</span>
+    </div>
+  </div>
+
+  <div class="row">
+    <label class="title">국가</label>
+    <div>
+      <div class="options" data-group="country">
+        {% for c in countries %}
+        <span class="opt {% if c=='전체' %}active{% endif %}" data-value="{{c}}">{{c}}</span>
+        {% endfor %}
+        <span class="opt" data-value="외 주요20개국">외 주요20개국</span>
+      </div>
+      <select class="extra" id="extraCountry" style="display:none; margin-top:6px;">
+        {% for ec in extra_countries %}
+        <option value="{{ec}}">{{ec}}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="row">
+    <label class="title">영상길이</label>
+    <div class="options" data-group="length">
+      {% for l in lengths %}
+      <span class="opt {% if loop.index==2 %}active{% endif %}" data-value="{{l}}">{{l}}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="row">
+    <label class="title">업로드시기</label>
+    <div class="options" data-group="period">
+      {% for p in periods %}
+      <span class="opt {% if p=='한달이내' %}active{% endif %}" data-value="{{p}}">{{p}}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="row">
+    <label class="title">내용카테고리</label>
+    <div class="options" data-group="category">
+      {% for cat in categories %}
+      <span class="opt {% if cat=='전체' %}active{% endif %}" data-value="{{cat}}">{{cat}}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="row">
+    <label class="title">조회수</label>
+    <div class="options" data-group="view">
+      {% for v in views %}
+      <span class="opt {% if loop.index==2 %}active{% endif %}" data-value="{{v}}">{{v}}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <button id="searchBtn">조회하기</button>
+</div>
+
+<div id="loading">검색 중...</div>
+<div id="results"></div>
+
+<div id="modal">
+  <div class="box">
+    <div class="close" id="closeModal">✕ 닫기</div>
+    <iframe id="player" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+  </div>
+</div>
+
+<script>
+function selectOpt(groupEl, target) {
+  if (target.classList.contains('disabled')) return;
+  groupEl.querySelectorAll('.opt').forEach(o => o.classList.remove('active'));
+  target.classList.add('active');
+}
+
+document.querySelectorAll('.options').forEach(group => {
+  group.addEventListener('click', e => {
+    const t = e.target.closest('.opt');
+    if (!t) return;
+    selectOpt(group, t);
+    if (group.dataset.group === 'country') {
+      document.getElementById('extraCountry').style.display = (t.dataset.value === '외 주요20개국') ? 'inline-block' : 'none';
+    }
+  });
+});
+
+function getSelected(group) {
+  const el = document.querySelector(`.options[data-group="${group}"] .opt.active`);
+  return el ? el.dataset.value : null;
+}
+
+document.getElementById('searchBtn').addEventListener('click', async () => {
+  const payload = {
+    country: getSelected('country'),
+    extra_country: document.getElementById('extraCountry').value,
+    category: getSelected('category'),
+    period: getSelected('period'),
+    length: getSelected('length'),
+    view: getSelected('view'),
+  };
+
+  const resultsEl = document.getElementById('results');
+  const loadingEl = document.getElementById('loading');
+  resultsEl.innerHTML = '';
+  loadingEl.style.display = 'block';
+
+  try {
+    const res = await fetch('/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    loadingEl.style.display = 'none';
+
+    if (data.error) {
+      resultsEl.innerHTML = `<div style="color:red;">${data.error}</div>`;
+      return;
+    }
+    if (!data.results.length) {
+      resultsEl.innerHTML = `<div>조건에 맞는 영상이 없습니다.</div>`;
+      return;
+    }
+
+    data.results.forEach(v => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <img src="${v.thumbnail}">
+        <div class="info">
+          <div class="ttl">${v.title}</div>
+          <div class="meta">${v.channel}<br>조회수 ${v.view_count.toLocaleString()}회</div>
+        </div>`;
+      card.addEventListener('click', () => openModal(v.video_id));
+      resultsEl.appendChild(card);
+    });
+  } catch (err) {
+    loadingEl.style.display = 'none';
+    resultsEl.innerHTML = `<div style="color:red;">검색 중 오류가 발생했습니다.</div>`;
+  }
+});
+
+function openModal(videoId) {
+  document.getElementById('player').src = `https://www.youtube.com/embed/${videoId}?autoplay=1`;
+  document.getElementById('modal').style.display = 'flex';
+}
+document.getElementById('closeModal').addEventListener('click', () => {
+  document.getElementById('modal').style.display = 'none';
+  document.getElementById('player').src = '';
+});
+
+document.getElementById('searchBtn').click();
+</script>
+
+</body>
+</html>
