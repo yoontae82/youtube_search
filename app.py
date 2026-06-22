@@ -184,7 +184,7 @@ def search():
 
     results = []
     page_token = None
-    MAX_PAGES = 8  # 조회수 구간에 맞는 영상 50개를 모을 때까지 최대 8페이지(400개) 탐색
+    MAX_PAGES = 3  # search.list 호출당 100유닛(일일 10,000유닛) 소모라 페이지를 과하게 돌지 않도록 제한
 
     for _ in range(MAX_PAGES):
         params = dict(base_params)

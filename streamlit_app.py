@@ -101,6 +101,7 @@ def parse_iso_duration(duration):
     return h * 3600 + m * 60 + s
 
 
+@st.cache_data(ttl=600, show_spinner=False)
 def search_videos(api_key, country, extra_country, category, period, length, view):
     region_code = COUNTRY_MAP.get(country)
     if country == "외 주요20개국" and extra_country in EXTRA_COUNTRIES:
@@ -135,7 +136,7 @@ def search_videos(api_key, country, extra_country, category, period, length, vie
 
     results = []
     page_token = None
-    MAX_PAGES = 8
+    MAX_PAGES = 3  # search.list 호출당 100유닛(일일 10,000유닛) 소모라 페이지를 과하게 돌지 않도록 제한
 
     for _ in range(MAX_PAGES):
         params = dict(base_params)
